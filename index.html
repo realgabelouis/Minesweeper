@@ -201,7 +201,26 @@
     .clear-btn { font-size: 12px; padding: 4px 10px; background: transparent; border: 1px solid #344080; color: var(--muted); }
     .clear-btn:hover { color: var(--bad); border-color: var(--bad); }
 
-    .hint { font-size: 12px; color: var(--muted); text-align: center; max-width: 460px; line-height: 1.5; }
+    .howto {
+      max-width: 460px;
+      background: var(--panel);
+      border: 1px solid #2b346b;
+      border-radius: 12px;
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--muted);
+      text-align: center;
+      line-height: 1.6;
+    }
+    .howto p { margin: 4px 0; }
+    .howto b { color: var(--ink); }
+    .howto-title {
+      margin: 0 0 6px;
+      font-size: 12px;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      color: var(--accent);
+    }
     kbd {
       background: var(--panel-2); border: 1px solid #344080; border-radius: 5px;
       padding: 1px 6px; font-size: 11px; font-family: "Courier New", monospace;
@@ -278,11 +297,14 @@
   </div>
 
   <p id="msg" class="msg"></p>
-  <p class="hint">
-    <b>Left-click</b> opens · <b>right-click</b> flags · <b>click a number</b> to chord ·
-    on touch, <b>tap</b> opens and <b>long-press</b> flags. Keys: <kbd>f</kbd> flag · <kbd>r</kbd> new game.
-    Your name (above) is remembered until you refresh the page, and is saved to the leaderboard after each win.
-  </p>
+  <div class="howto">
+    <p class="howto-title">How to play</p>
+    <p><b>Mobile — tap to flag, double-tap to open:</b> tap a cell <b>once</b> to plant a flag 🚩,
+       tap it <b>twice</b> to open it.</p>
+    <p><b>Desktop:</b> <b>left-click</b> opens · <b>right-click</b> flags · <b>click a revealed number</b>
+       to chord its neighbours.</p>
+    <p>Keys: <kbd>f</kbd> flag mode · <kbd>r</kbd> new game · your name is remembered until you refresh the page.</p>
+  </div>
 
   <div class="leaderboard">
     <h2>🏆 Leaderboard <span id="wins" class="wins">Wins: 0</span></h2>
@@ -524,28 +546,40 @@
         actFlag(r, c);
       }
 
-      // ---- touch ----------------------------------------------------------
-      var longPressTimer = null, longPressFired = false;
+      // ---- touch: one tap plants a flag, two taps open the cell -----------
+      var TAP_WINDOW = 280;      // ms window that still counts as a double-tap
+      var tapTimer = null, lastTapKey = null;
       function onTouchStart(e) {
-        if (board.won || board.lost) return;
+        // Block page scroll / zoom and suppress the browser's synthetic mouse events.
         e.preventDefault();
-        longPressFired = false;
-        var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
-        longPressTimer = setTimeout(function () {
-          longPressFired = true;
-          actFlag(r, c);
-        }, 420);
       }
       function onTouchMove(e) {
-        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        // A drag/scroll cancels any pending tap so it isn't accidentally registered.
+        e.preventDefault();
+        if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; lastTapKey = null; }
       }
       function onTouchEnd(e) {
         e.preventDefault();
         lastTouchEnd = Date.now();
-        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
-        if (longPressFired) return;
         var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
-        actOpen(r, c);
+        handleTap(r, c);
+      }
+      function handleTap(r, c) {
+        if (board.won || board.lost) return;
+        var key = r + "," + c;
+        var isDouble = tapTimer && lastTapKey === key;
+        if (tapTimer) { clearTimeout(tapTimer); tapTimer = null; }
+        if (isDouble) {
+          lastTapKey = null;
+          actOpen(r, c);           // two taps on a cell -> select / open it
+        } else {
+          lastTapKey = key;
+          tapTimer = setTimeout(function () {
+            tapTimer = null;
+            lastTapKey = null;
+            actFlag(r, c);         // a lone single tap -> plant a flag
+          }, TAP_WINDOW);
+        }
       }
 
       // ---- win / loss -----------------------------------------------------
