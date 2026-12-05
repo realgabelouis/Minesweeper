@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Minesweeper</title>
+  <style>
+    :root {
+      --cell: clamp(26px, 8.5vw, 36px);
+      --gap: 3px;
+      --bg: #0f1226;
+      --panel: #1a1f3d;
+      --panel-2: #232a52;
+      --ink: #eef1ff;
+      --muted: #9aa3d8;
+      --accent: #ffd23f;
+      --ok: #2ee6a6;
+      --bad: #ff5d6c;
+      --cover-top: #4d57a0;
+      --cover-bot: #2a3163;
+      --open: #11142b;
+      --lcd: #100010;
+      --lcd-ink: #ff3b3b;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      min-height: 100vh;
+      background: radial-gradient(1200px 600px at 50% -10%, #23306b, var(--bg));
+      color: var(--ink);
+      font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
+      padding: 18px 14px 40px;
+      -webkit-user-select: none;
+      user-select: none;
+    }
+    h1 {
+      margin: 4px 0 0;
+      font-size: clamp(22px, 5vw, 34px);
+      letter-spacing: 0.5px;
+      background: linear-gradient(90deg, var(--accent), #ff8a5b);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+    /* Controls */
+    .controls { gap: 8px; }
+    select, button, .tool {
+      background: var(--panel-2);
+      color: var(--ink);
+      border: 1px solid #344080;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      cursor: pointer;
+      transition: transform 0.05s ease, background 0.15s ease, border-color 0.15s ease;
+    }
+    select:hover, button:hover, .tool:hover { border-color: #5563b8; }
+    select:active, button:active, .tool:active { transform: translateY(1px); }
+    .tool.on { background: var(--accent); color: #2a2400; border-color: var(--accent); font-weight: 700; }
+    label { font-size: 13px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
+    .controls input {
+      background: var(--panel-2);
+      border: 1px solid #344080;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 14px;
+      color: var(--ink);
+      width: 132px;
+      outline: none;
+    }
+    .controls input:focus { border-color: var(--accent); }
+
+    /* Status bar */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: var(--panel);
+      border: 1px solid #2b346b;
+      border-radius: 14px;
+      padding: 10px 16px;
+      box-shadow: 0 8px 24px rgba(0,0,0,0.35);
+    }
+    .counter {
+      font-family: "Courier New", monospace;
+      background: var(--lcd);
+      color: var(--lcd-ink);
+      padding: 6px 10px;
+      border-radius: 8px;
+      font-size: 22px;
+      letter-spacing: 2px;
+      min-width: 76px;
+      text-align: center;
+      text-shadow: 0 0 8px rgba(255,59,59,0.6);
+      border: 1px solid #3a0030;
+    }
+    .smiley {
+      font-size: 26px;
+      line-height: 1;
+      width: 50px;
+      height: 50px;
+      padding: 0;
+      border-radius: 50%;
+      background: var(--accent);
+      border: 2px solid #e0b400;
+    }
+    .smiley:active { transform: translateY(1px); }
+
+    /* Board */
+    .board-frame {
+      background: var(--panel);
+      border: 1px solid #2b346b;
+      border-radius: 16px;
+      padding: 10px;
+      box-shadow: 0 12px 36px rgba(0,0,0,0.4);
+      max-width: 100%;
+      overflow-x: auto;
+    }
+    .board {
+      display: grid;
+      gap: var(--gap);
+      touch-action: manipulation;
+    }
+    .cell {
+      width: var(--cell);
+      height: var(--cell);
+      font-size: calc(var(--cell) * 0.5);
+      font-weight: 800;
+      border: none;
+      border-radius: 6px;
+      padding: 0;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      font-family: "Segoe UI", system-ui, sans-serif;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .cell.cover {
+      background: linear-gradient(160deg, var(--cover-top), var(--cover-bot));
+      box-shadow: inset 1.5px 1.5px 0 rgba(255,255,255,0.18),
+                  inset -1.5px -1.5px 0 rgba(0,0,0,0.35);
+    }
+    .cell.open {
+      background: var(--open);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,0.06);
+      cursor: default;
+    }
+    .cell.mine { background: #4a0d16; }
+    .cell.wrong { background: #3a0d16; }
+    /* Classic number colours */
+    .n1 { color: #3d8bff; }
+    .n2 { color: #2ee6a6; }
+    .n3 { color: #ff5d6c; }
+    .n4 { color: #c084fc; }
+    .n5 { color: #ffb84d; }
+    .n6 { color: #56d3d3; }
+    .n7 { color: #ffffff; }
+    .n8 { color: #b9c0e8; }
+
+    .msg {
+      min-height: 20px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--muted);
+      text-align: center;
+    }
+    .msg.win { color: var(--ok); }
+    .msg.lose { color: var(--bad); }
+
+    /* Leaderboard */
+    .leaderboard {
+      width: min(440px, 94vw);
+      background: var(--panel);
+      border: 1px solid #2b346b;
+      border-radius: 14px;
+      padding: 14px 16px;
+    }
+    .leaderboard h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .leaderboard .wins { font-size: 13px; color: var(--muted); font-weight: 500; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { padding: 6px 6px; text-align: left; }
+    th { color: var(--muted); font-weight: 600; border-bottom: 1px solid #2b346b; }
+    td { border-bottom: 1px solid rgba(255,255,255,0.05); }
+    td.rank { color: var(--accent); font-weight: 700; width: 34px; }
+    td.num { font-family: "Courier New", monospace; }
+    td.empty { color: var(--muted); font-style: italic; text-align: center; padding: 12px; }
+    .clear-btn { font-size: 12px; padding: 4px 10px; background: transparent; border: 1px solid #344080; color: var(--muted); }
+    .clear-btn:hover { color: var(--bad); border-color: var(--bad); }
+
+    .hint { font-size: 12px; color: var(--muted); text-align: center; max-width: 460px; line-height: 1.5; }
+    kbd {
+      background: var(--panel-2); border: 1px solid #344080; border-radius: 5px;
+      padding: 1px 6px; font-size: 11px; font-family: "Courier New", monospace;
+    }
+
+    /* Overlay */
+    .overlay {
+      position: fixed; inset: 0;
+      background: rgba(6, 8, 22, 0.72);
+      display: flex; align-items: center; justify-content: center;
+      z-index: 50; backdrop-filter: blur(3px);
+    }
+    .overlay.hidden { display: none; }
+    .modal {
+      background: var(--panel);
+      border: 1px solid #344080;
+      border-radius: 16px;
+      padding: 22px;
+      width: min(340px, 90vw);
+      text-align: center;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+    }
+    .modal h2 { margin: 0 0 4px; font-size: 22px; }
+    .modal .sub { color: var(--muted); font-size: 13px; margin-bottom: 14px; }
+    .modal input {
+      width: 100%; padding: 10px; font-size: 15px; margin-bottom: 14px;
+      background: var(--panel-2); border: 1px solid #344080; border-radius: 10px;
+      color: var(--ink); text-align: center; outline: none;
+    }
+    .modal input:focus { border-color: var(--accent); }
+    .modal .btns { display: flex; gap: 10px; }
+    .modal button { flex: 1; padding: 10px; font-size: 14px; }
+    .modal .primary { background: var(--accent); color: #2a2400; border: none; font-weight: 700; }
+    .modal.boom { text-align: center; }
+    .boom-img {
+      width: 100%;
+      max-width: 300px;
+      height: auto;
+      max-height: 240px;
+      object-fit: contain;
+      border-radius: 10px;
+      margin: 0 auto 8px;
+    }
+    .modal.boom h2 { margin: 4px 0; color: var(--bad); }
+  </style>
+</head>
+<body>
+  <h1>💣 Minesweeper</h1>
+
+  <div class="row controls">
+    <label>Difficulty
+      <select id="difficulty">
+        <option value="9,9,10">Easy · 9×9 · 10</option>
+        <option value="10,10,10" selected>Standard · 10×10 · 10</option>
+        <option value="16,16,40">Expert · 16×16 · 40</option>
+      </select>
+    </label>
+    <button id="flagToggle" class="tool" title="Toggle flag mode (f)">🚩 Flag: off</button>
+    <button id="newGameBtn" class="tool" title="New game (r)">🔄 New game</button>
+    <label>Name
+      <input id="playerName" type="text" maxlength="16" placeholder="Anonymous"
+             autocomplete="off" spellcheck="false" />
+    </label>
+  </div>
+
+  <div class="statusbar">
+    <span id="mineCount" class="counter">010</span>
+    <button id="smiley" class="smiley" title="New game (r)">🙂</button>
+    <span id="timer" class="counter">00:00</span>
+  </div>
+
+  <div class="board-frame">
+    <div id="board" class="board"></div>
+  </div>
+
+  <p id="msg" class="msg"></p>
+  <p class="hint">
+    <b>Left-click</b> opens · <b>right-click</b> flags · <b>click a number</b> to chord ·
+    on touch, <b>tap</b> opens and <b>long-press</b> flags. Keys: <kbd>f</kbd> flag · <kbd>r</kbd> new game.
+    Your name (above) is remembered until you refresh the page, and is saved to the leaderboard after each win.
+  </p>
+
+  <div class="leaderboard">
+    <h2>🏆 Leaderboard <span id="wins" class="wins">Wins: 0</span></h2>
+    <table>
+      <thead>
+        <tr><th class="rank">#</th><th>Name</th><th class="num">Time</th><th>Board</th></tr>
+      </thead>
+      <tbody id="lbBody"></tbody>
+    </table>
+    <div style="text-align:right;margin-top:10px">
+      <button id="clearLb" class="clear-btn">Clear scores</button>
+    </div>
+  </div>
+
+  <!-- Win overlay -->
+  <div id="overlay" class="overlay hidden">
+    <div class="modal">
+      <h2 id="modalTitle">🎉 You win!</h2>
+      <p id="modalSub" class="sub"></p>
+      <div class="btns">
+        <button id="againBtn" class="primary">Play again</button>
+        <button id="closeOverlay">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Loss / boom overlay -->
+  <div id="boomOverlay" class="overlay hidden">
+    <div class="modal boom">
+      <img id="boomImg" src="explosion.gif" alt="Explosion" class="boom-img" />
+      <h2>Try again, pinhead</h2>
+      <p id="boomSub" class="sub">You hit a mine.</p>
+      <div class="btns">
+        <button id="boomRetry" class="primary">Try again</button>
+        <button id="boomClose">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+  <script>
+    (function () {
+      "use strict";
+      var Board = window.MS.Board;
+
+      // ---- DOM refs -------------------------------------------------------
+      var boardEl = document.getElementById("board");
+      var mineCountEl = document.getElementById("mineCount");
+      var timerEl = document.getElementById("timer");
+      var faceEl = document.getElementById("smiley");
+      var msgEl = document.getElementById("msg");
+      var flagBtn = document.getElementById("flagToggle");
+      var diffSel = document.getElementById("difficulty");
+      var overlay = document.getElementById("overlay");
+      var modalTitle = document.getElementById("modalTitle");
+      var modalSub = document.getElementById("modalSub");
+      var newGameBtn = document.getElementById("newGameBtn");
+      var playerName = document.getElementById("playerName");
+      var againBtn = document.getElementById("againBtn");
+      var closeOverlay = document.getElementById("closeOverlay");
+      var boomOverlay = document.getElementById("boomOverlay");
+      var boomRetry = document.getElementById("boomRetry");
+      var boomClose = document.getElementById("boomClose");
+      var lbBody = document.getElementById("lbBody");
+      var winsEl = document.getElementById("wins");
+      var clearBtn = document.getElementById("clearLb");
+
+      // ---- state ----------------------------------------------------------
+      var board, cellEls = [], flagMode = false, pressing = false;
+      var timerId = null, timerStarted = false, startTime = 0, winMs = 0;
+      var lastTouchEnd = 0;
+      var LB_KEY = "minesweeper.lb.v1", WINS_KEY = "minesweeper.wins.v1";
+      var memoryLB = [], memoryWins = 0;
+
+      // ---- persistence (localStorage with in-memory fallback) ------------
+      function getLB() {
+        try { var s = localStorage.getItem(LB_KEY); return s ? JSON.parse(s) : [].slice(memoryLB); }
+        catch (e) { return memoryLB.slice(); }
+      }
+      function setLB(v) { memoryLB = v; try { localStorage.setItem(LB_KEY, JSON.stringify(v)); } catch (e) {} }
+      function getWins() {
+        try { return parseInt(localStorage.getItem(WINS_KEY) || "0", 10) || 0; }
+        catch (e) { return memoryWins; }
+      }
+      function setWins(v) { memoryWins = v; try { localStorage.setItem(WINS_KEY, String(v)); } catch (e) {} }
+
+      // ---- formatting -----------------------------------------------------
+      function fmtTime(ms) {
+        var s = Math.floor(ms / 1000), m = Math.floor(s / 60);
+        return String(m).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+      }
+      function fmtCount(n) {
+        var s = String(Math.abs(n)).padStart(2, "0");
+        return n < 0 ? "-" + s : s;
+      }
+      function escapeHtml(s) {
+        return String(s).replace(/[&<>"']/g, function (ch) {
+          return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+        });
+      }
+
+      // ---- timer ----------------------------------------------------------
+      function startTimer() {
+        if (timerStarted) return;
+        timerStarted = true;
+        startTime = Date.now();
+        timerId = setInterval(function () {
+          timerEl.textContent = fmtTime(Date.now() - startTime);
+        }, 100);
+      }
+      function stopTimer() {
+        if (timerId) { clearInterval(timerId); timerId = null; }
+      }
+
+      // ---- game lifecycle -------------------------------------------------
+      function currentConfig() {
+        var p = diffSel.value.split(",").map(Number);
+        return { rows: p[0], cols: p[1], mines: p[2] };
+      }
+      function newGame() {
+        var cfg = currentConfig();
+        board = new Board(cfg.rows, cfg.cols, cfg.mines);
+        flagMode = false;
+        updateFlagBtn();
+        timerStarted = false;
+        stopTimer();
+        timerEl.textContent = "00:00";
+        pressing = false;
+        buildBoard();
+        updateStatus();
+        updateFace();
+        msgEl.className = "msg";
+        msgEl.textContent = "";
+        hideOverlay();
+        hideBoom();
+      }
+
+      function buildBoard() {
+        boardEl.innerHTML = "";
+        cellEls = [];
+        boardEl.style.gridTemplateColumns = "repeat(" + board.cols + ", var(--cell))";
+        for (var r = 0; r < board.rows; r++) {
+          var rowEls = [];
+          for (var c = 0; c < board.cols; c++) {
+            var el = document.createElement("button");
+            el.type = "button";
+            el.className = "cell cover";
+            el.setAttribute("aria-label", "row " + (r + 1) + " column " + (c + 1));
+            el.dataset.r = r;
+            el.dataset.c = c;
+            el.addEventListener("click", onCellClick);
+            el.addEventListener("contextmenu", onCellRight);
+            el.addEventListener("touchstart", onTouchStart, { passive: false });
+            el.addEventListener("touchend", onTouchEnd, { passive: false });
+            el.addEventListener("touchmove", onTouchMove, { passive: false });
+            boardEl.appendChild(el);
+            rowEls.push(el);
+          }
+          cellEls.push(rowEls);
+        }
+      }
+
+      function renderAll() {
+        for (var r = 0; r < board.rows; r++) {
+          for (var c = 0; c < board.cols; c++) {
+            renderCell(cellEls[r][c], board.cells[r][c], r, c);
+          }
+        }
+      }
+
+      function renderCell(el, cell, r, c) {
+        var cls = "cell";
+        var text = "";
+        if (cell.revealed) {
+          cls += " open";
+          if (cell.mine) {
+            cls += " mine";
+            var isClicked = board.clicked && board.clicked[0] === r && board.clicked[1] === c;
+            text = isClicked ? "💥" : "💣";
+          } else if (cell.adjacent > 0) {
+            cls += " n" + cell.adjacent;
+            text = String(cell.adjacent);
+          }
+        } else if (cell.flagged) {
+          cls += cell.wrong ? " open wrong" : " cover flag";
+          text = cell.wrong ? "❌" : "🚩";
+        } else {
+          cls += " cover";
+        }
+        el.className = cls;
+        el.textContent = text;
+      }
+
+      function updateStatus() {
+        mineCountEl.textContent = fmtCount(board.minesLeft());
+      }
+
+      function baseFace() {
+        if (board.won) return "😎";
+        if (board.lost) return "😵";
+        return "🙂";
+      }
+      function updateFace() {
+        faceEl.textContent = pressing ? "😮" : baseFace();
+      }
+
+      // ---- actions --------------------------------------------------------
+      function finish() {
+        updateStatus();
+        renderAll();
+        updateFace();
+        if (board.won) onWin();
+        else if (board.lost) onLoss();
+      }
+
+      function actOpen(r, c) {
+        if (board.won || board.lost) return;
+        var cell = board.cells[r][c];
+        if (flagMode) { board.toggleFlag(r, c); finish(); return; }
+        if (cell.revealed) { board.chord(r, c); finish(); return; }
+        if (!board.minesPlaced) startTimer();
+        board.open(r, c);
+        finish();
+      }
+      function actFlag(r, c) {
+        if (board.won || board.lost) return;
+        board.toggleFlag(r, c);
+        finish();
+      }
+
+      function onCellClick(e) {
+        if (Date.now() - lastTouchEnd < 700) return; // ignore synthetic tap
+        var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+        actOpen(r, c);
+      }
+      function onCellRight(e) {
+        e.preventDefault();
+        var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+        actFlag(r, c);
+      }
+
+      // ---- touch ----------------------------------------------------------
+      var longPressTimer = null, longPressFired = false;
+      function onTouchStart(e) {
+        if (board.won || board.lost) return;
+        e.preventDefault();
+        longPressFired = false;
+        var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+        longPressTimer = setTimeout(function () {
+          longPressFired = true;
+          actFlag(r, c);
+        }, 420);
+      }
+      function onTouchMove(e) {
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+      }
+      function onTouchEnd(e) {
+        e.preventDefault();
+        lastTouchEnd = Date.now();
+        if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; }
+        if (longPressFired) return;
+        var r = +e.currentTarget.dataset.r, c = +e.currentTarget.dataset.c;
+        actOpen(r, c);
+      }
+
+      // ---- win / loss -----------------------------------------------------
+      function onWin() {
+        stopTimer();
+        winMs = Date.now() - startTime;
+        var name = (playerName.value || "").trim().slice(0, 16) || "Anonymous";
+        recordWin(name);
+        msgEl.className = "msg win";
+        msgEl.textContent = "🎉 Cleared in " + fmtTime(winMs) + "! Saved as " + name + ".";
+        modalSub.textContent = "Cleared in " + fmtTime(winMs) +
+          " · " + board.rows + "×" + board.cols + " · saved as " + name;
+        showOverlay();
+      }
+      function onLoss() {
+        stopTimer();
+        msgEl.className = "msg lose";
+        msgEl.textContent = "💥 Boom! You hit a mine.";
+        showBoom();
+      }
+      function showOverlay() { overlay.classList.remove("hidden"); }
+      function hideOverlay() { overlay.classList.add("hidden"); }
+      function showBoom() { boomOverlay.classList.remove("hidden"); }
+      function hideBoom() { boomOverlay.classList.add("hidden"); }
+
+      function recordWin(name) {
+        var entry = {
+          name: name,
+          time: Math.round(winMs / 1000),
+          rows: board.rows,
+          cols: board.cols,
+          mines: board.mines,
+          date: new Date().toISOString()
+        };
+        var lb = getLB();
+        lb.push(entry);
+        lb.sort(function (a, b) { return a.time - b.time; });
+        setLB(lb.slice(0, 20));
+        setWins(getWins() + 1);
+        renderLeaderboard();
+      }
+
+      function renderLeaderboard() {
+        var lb = getLB();
+        lbBody.innerHTML = "";
+        if (!lb.length) {
+          var tr = document.createElement("tr");
+          tr.innerHTML = '<td colspan="4" class="empty">No scores yet — win a game to set one!</td>';
+          lbBody.appendChild(tr);
+        } else {
+          for (var i = 0; i < Math.min(10, lb.length); i++) {
+            var e = lb[i];
+            var row = document.createElement("tr");
+            row.innerHTML =
+              '<td class="rank">' + (i + 1) + "</td>" +
+              "<td>" + escapeHtml(e.name) + "</td>" +
+              '<td class="num">' + fmtTime(e.time * 1000) + "</td>" +
+              "<td>" + e.rows + "×" + e.cols + "·" + e.mines + "</td>";
+            lbBody.appendChild(row);
+          }
+        }
+        winsEl.textContent = "Wins: " + getWins();
+      }
+
+      // ---- wiring ---------------------------------------------------------
+      function updateFlagBtn() {
+        flagBtn.textContent = flagMode ? "🚩 Flag: ON" : "🚩 Flag: off";
+        flagBtn.classList.toggle("on", flagMode);
+      }
+
+      faceEl.addEventListener("click", function () { newGame(); });
+      diffSel.addEventListener("change", function () { newGame(); });
+      newGameBtn.addEventListener("click", function () { newGame(); });
+      flagBtn.addEventListener("click", function () { flagMode = !flagMode; updateFlagBtn(); });
+      clearBtn.addEventListener("click", function () {
+        if (confirm("Clear the leaderboard?")) { setLB([]); renderLeaderboard(); }
+      });
+      againBtn.addEventListener("click", function () { hideOverlay(); newGame(); });
+      closeOverlay.addEventListener("click", hideOverlay);
+      overlay.addEventListener("click", function (e) { if (e.target === overlay) hideOverlay(); });
+      boomRetry.addEventListener("click", function () { hideBoom(); newGame(); });
+      boomClose.addEventListener("click", hideBoom);
+      boomOverlay.addEventListener("click", function (e) { if (e.target === boomOverlay) hideBoom(); });
+      boardEl.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+      document.addEventListener("mousedown", function () {
+        if (board && !board.won && !board.lost) { pressing = true; updateFace(); }
+      });
+      document.addEventListener("mouseup", function () { pressing = false; updateFace(); });
+      document.addEventListener("keydown", function (e) {
+        if (document.activeElement === playerName) return;
+        var k = e.key.toLowerCase();
+        if (k === "f") { flagMode = !flagMode; updateFlagBtn(); }
+        else if (k === "r" || k === "n" || k === " ") { e.preventDefault(); newGame(); }
+      });
+
+      // ---- boot -----------------------------------------------------------
+      renderLeaderboard();
+      newGame();
+    })();
+  </script>
+</body>
+</html>
